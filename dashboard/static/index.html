@@ -26,14 +26,14 @@
       <div class="topbar-center">
         <div class="telemetry-pill" title="SupplyPulse ERP backend over CA-pinned TLS 1.3 + ES256 JWT + Body HMAC">
           <span class="pulse-dot"></span>
-          <span class="telemetry-name erp">SupplyPulse</span>
+          <span class="telemetry-name">SupplyPulse</span>
           <span class="telemetry-port">:8101</span>
           <span class="micro-tag" id="erpTlsTag">TLS 1.3 · ES256</span>
         </div>
 
         <div class="telemetry-pill" title="CareDesk CRM backend over CA-pinned TLS 1.3 + ES256 JWT + Body HMAC">
           <span class="pulse-dot"></span>
-          <span class="telemetry-name crm">CareDesk</span>
+          <span class="telemetry-name accent">CareDesk</span>
           <span class="telemetry-port">:8102</span>
           <span class="micro-tag" id="crmTlsTag">TLS 1.3 · ES256</span>
         </div>
@@ -80,7 +80,7 @@
         <div class="rail-scroll">
           <div class="section-label">
             <span>Workflow Scenarios</span>
-            <span>4 Presets</span>
+            <span>Alt+1..4</span>
           </div>
 
           <div class="scenario-list">
@@ -91,7 +91,10 @@
               data-prompt="Which customers are affected by delayed shipment SHP-402, and have they raised a support ticket?"
             >
               <div class="scenario-card-top">
-                <span class="scenario-tag tag-erp">Blast Radius</span>
+                <span class="scenario-tag-group">
+                  <span class="scenario-num">01</span>
+                  <span class="scenario-tag">Blast Radius</span>
+                </span>
                 <span class="scenario-id">SHP-402</span>
               </div>
               <div class="scenario-title">Delayed Freight × Ticket Coverage</div>
@@ -105,7 +108,10 @@
               data-prompt="Check all open P1 support tickets, inspect their linked orders, and verify if replacement warehouse inventory is in stock."
             >
               <div class="scenario-card-top">
-                <span class="scenario-tag tag-crit">P1 × Stock</span>
+                <span class="scenario-tag-group">
+                  <span class="scenario-num">02</span>
+                  <span class="scenario-tag">P1 × Stock</span>
+                </span>
                 <span class="scenario-id">TCK-901..903</span>
               </div>
               <div class="scenario-title">P1 SLA Escalations × Hub Stock</div>
@@ -119,7 +125,10 @@
               data-prompt="Find delayed shipments where Enterprise customers have no ticket yet, and open proactive support alerts."
             >
               <div class="scenario-card-top">
-                <span class="scenario-tag tag-crm">Proactive Writeback</span>
+                <span class="scenario-tag-group">
+                  <span class="scenario-num">03</span>
+                  <span class="scenario-tag tag-accent">Proactive Writeback</span>
+                </span>
                 <span class="scenario-id">POST /tickets</span>
               </div>
               <div class="scenario-title">Silent VIP Churn Rescue</div>
@@ -133,7 +142,10 @@
               data-prompt="Expedite and reroute delayed shipment SHP-402 via air freight and update affected CareDesk support tickets."
             >
               <div class="scenario-card-top">
-                <span class="scenario-tag tag-bla">Live Reroute</span>
+                <span class="scenario-tag-group">
+                  <span class="scenario-num">04</span>
+                  <span class="scenario-tag tag-accent">Live Reroute</span>
+                </span>
                 <span class="scenario-id">--discover</span>
               </div>
               <div class="scenario-title">Air-Freight Reroute &amp; CRM Sync</div>
@@ -148,7 +160,7 @@
 
           <div class="surface-box">
             <div class="surface-row-head">
-              <span style="color: var(--erp);">SupplyPulse ERP</span>
+              <span class="ink-primary">SupplyPulse ERP</span>
               <span class="scenario-id" id="railOrdersCount">5 tools</span>
             </div>
             <div class="tool-chip-wrap" id="railOrdersTools"></div>
@@ -156,7 +168,7 @@
 
           <div class="surface-box">
             <div class="surface-row-head">
-              <span style="color: var(--crm);">CareDesk CRM</span>
+              <span class="ink-accent">CareDesk CRM</span>
               <span class="scenario-id" id="railSupportCount">7 tools</span>
             </div>
             <div class="tool-chip-wrap" id="railSupportTools"></div>
@@ -188,7 +200,7 @@
               </div>
             </div>
             <button type="button" id="btnRunDiscover" class="btn-discover-primary">
-              Run Live Discovery
+              Run synapse build --discover
             </button>
           </div>
         </div>
@@ -211,7 +223,7 @@
               <div class="empty-kicker">Cross-System Operations Copilot</div>
               <h1 class="empty-title">SupplyPulse ERP + CareDesk CRM Connected via Synapse Auto MCP</h1>
               <p class="empty-lead">
-                Select a workflow scenario in the left rail or enter an operational query below. Every tool call executes over CA-pinned TLS 1.3 with audience-scoped ES256 JWTs, full-body SHA-256 HMAC signatures, and server-enforced Blind LLM Agent (BLA) identity tokenization.
+                Select scenario <code>01</code>–<code>04</code> in the left rail (or press <code>Alt+1</code>..<code>4</code>) or enter a query below. Every tool call executes over CA-pinned TLS 1.3 with audience-scoped ES256 JWTs, full-body SHA-256 HMAC signatures, and server-enforced Blind LLM Agent (BLA) identity tokenization.
               </p>
               <div class="readiness-grid">
                 <div class="readiness-tile">
@@ -257,7 +269,7 @@
             />
             <span class="kbd-hint">Enter</span>
             <button type="button" id="btnSubmitQuery" class="btn-run">
-              <span id="runSpinner" class="spinner" style="display: none;"></span>
+              <span id="runSpinner" class="spinner" hidden></span>
               <span id="runBtnText">Run Query</span>
             </button>
           </div>
@@ -270,7 +282,10 @@
           <div class="inspector-title">
             <span>Live MCP Trace</span>
           </div>
-          <span class="inspector-summary" id="traceHeaderMeta">0 RPCs · -- ms</span>
+          <div class="inspector-controls">
+            <span class="inspector-summary" id="traceHeaderMeta">0 RPCs · -- ms</span>
+            <button type="button" id="btnExpandTrace" class="btn-ghost btn-ghost-sm" hidden>Expand All</button>
+          </div>
         </div>
 
         <div class="vault-strip" id="vaultStrip">
@@ -283,9 +298,9 @@
 
         <div class="trace-scroll" id="traceScroll">
           <div class="trace-empty" id="traceEmptyState">
-            No MCP calls recorded in this view yet. Run any scenario to inspect per-call stdio JSON-RPC arguments, TLS 1.3 latency, and emerald <code>[ORG_BLIND_XXXXXX]</code> token boundaries.
+            No MCP calls recorded in this view yet. Run any scenario to inspect per-call stdio JSON-RPC arguments, TLS 1.3 latency, and dashed <code>[ORG_BLIND_XXXXXX]</code> token boundaries.
           </div>
-          <div class="waterfall-list" id="waterfallList" style="display: none;"></div>
+          <div class="waterfall-list" id="waterfallList" hidden></div>
         </div>
       </aside>
     </div>

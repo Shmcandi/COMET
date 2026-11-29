@@ -3,7 +3,7 @@
 let lastAskResponse = null;
 let lastAskedPrompt = "";
 let showBlindLLMView = false;
-let latestStatusData = null;
+let allTraceExpanded = false;
 
 const CSRF_HEADERS = {
   "Content-Type": "application/json",
@@ -37,7 +37,7 @@ function classifyCodeChip(rawCode) {
     return `<code class="mono-code tok-crm">${escapeHtml(clean)}</code>`;
   }
   if (/^\d+m$/.test(clean) || clean === "P1" || clean === "CRITICAL") {
-    return `<code class="mono-code tok-crit">${escapeHtml(clean)}</code>`;
+    return `<code class="mono-code tok-solid">${escapeHtml(clean)}</code>`;
   }
   return `<code class="mono-code">${escapeHtml(clean)}</code>`;
 }
@@ -148,9 +148,9 @@ function renderMarkdown(md) {
       const lower = cleaned.toLowerCase();
       let liClass = "";
       if (lower.includes("sla breach warning") || lower.includes("stockout") || lower.includes("stock shortage")) {
-        liClass = ' class="callout-row callout-crit"';
+        liClass = ' class="callout-row callout-accent"';
       } else if (lower.includes("silent enterprise churn") || lower.includes("capability gap")) {
-        liClass = ' class="callout-row callout-warn"';
+        liClass = ' class="callout-row"';
       }
       html += `<li${liClass}>${formatInlineMarkdown(cleaned)}</li>`;
     } else if (line.trim() === "") {
@@ -192,7 +192,6 @@ async function refreshStatus() {
   const res = await fetch("/api/status");
   if (!res.ok) return;
   const data = await res.json();
-  latestStatusData = data;
 
   const tls = (data.security && data.security.tls) || {};
   const protoShort = tls.protocol === "TLSv1.3" ? "TLS 1.3" : tls.protocol || "TLS 1.3";
@@ -281,7 +280,7 @@ function setContextMode(blindActive) {
 
 function renderAskPayload(data, promptText) {
   const emptyEl = document.getElementById("emptyBriefing");
-  if (emptyEl) emptyEl.style.display = "none";
+  if (emptyEl) emptyEl.hidden = true;
 
   const topLatency = document.getElementById("topLatencyBadge");
   topLatency.innerHTML = data.llm_used
@@ -302,11 +301,12 @@ function renderAskPayload(data, promptText) {
         <div class="query-prompt-text">${highlightBlaTokensInEscapedText(
           escapeHtml(showBlindLLMView && data.blind_question ? data.blind_question : promptText)
         )}</div>
+        <button type="button" id="btnCopyBriefing" class="btn-ghost btn-ghost-sm">Copy Markdown</button>
       </div>
       <div class="query-metrics-bar">
-        <span class="metric-chip erp">MCP Transport: ${escapeHtml(data.mcp_transport_latency_ms)} ms</span>
-        <span class="metric-chip ok">${data.cross_system_verified ? "2-System Join Verified" : "Single-System Query"}</span>
-        <span class="metric-chip ok">BLA Vault: ${escapeHtml(blaCount)} entities</span>
+        <span class="metric-chip solid-neutral">MCP Transport: ${escapeHtml(data.mcp_transport_latency_ms)} ms</span>
+        <span class="metric-chip accent">${data.cross_system_verified ? "2-System Join Verified" : "Single-System Query"}</span>
+        <span class="metric-chip accent">BLA Vault: ${escapeHtml(blaCount)} entities</span>
         <span class="metric-chip">${escapeHtml(viewTag)}</span>
       </div>
     </div>
@@ -315,12 +315,28 @@ function renderAskPayload(data, promptText) {
     </article>
   `;
 
+  const copyBtn = document.getElementById("btnCopyBriefing");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(activeMarkdown || "");
+        copyBtn.textContent = "Copied";
+        setTimeout(() => {
+          copyBtn.textContent = "Copy Markdown";
+        }, 1200);
+      } catch (_) {
+        copyBtn.textContent = "Unavailable";
+      }
+    });
+  }
+
   renderTraceWaterfall(data);
 }
 
 function renderTraceWaterfall(data) {
   const steps = data.trace || [];
   const headerMeta = document.getElementById("traceHeaderMeta");
+  const expandBtn = document.getElementById("btnExpandTrace");
   const emptyState = document.getElementById("traceEmptyState");
   const listEl = document.getElementById("waterfallList");
   const vaultStrip = document.getElementById("vaultStrip");
@@ -344,14 +360,17 @@ function renderTraceWaterfall(data) {
   }
 
   if (steps.length === 0) {
-    emptyState.style.display = "block";
-    listEl.style.display = "none";
+    emptyState.hidden = false;
+    listEl.hidden = true;
+    expandBtn.hidden = true;
     listEl.innerHTML = "";
     return;
   }
 
-  emptyState.style.display = "none";
-  listEl.style.display = "flex";
+  emptyState.hidden = true;
+  listEl.hidden = false;
+  expandBtn.hidden = false;
+  expandBtn.textContent = allTraceExpanded ? "Collapse All" : "Expand All";
 
   const maxMs = Math.max(1, ...steps.map((s) => Number(s.latency_ms) || 1));
 
@@ -369,6 +388,7 @@ function renderTraceWaterfall(data) {
       const pct = Math.max(6, Math.min(100, Math.round(((Number(step.latency_ms) || 1) / maxMs) * 100)));
       const escapedArgs = highlightBlaTokensInEscapedText(escapeHtml(JSON.stringify(shownArgs, null, 2)));
       const escapedOut = highlightBlaTokensInEscapedText(escapeHtml(JSON.stringify(shownOut, null, 2)));
+      const isOpen = allTraceExpanded || idx === 0;
 
       return `
         <div class="wf-item sys-${sysKey}">
@@ -386,7 +406,7 @@ function renderTraceWaterfall(data) {
           <div class="wf-bar-track">
             <div class="wf-bar-fill ${sysKey}" style="width: ${pct}%;"></div>
           </div>
-          <details class="wf-details" ${idx === 0 ? "open" : ""}>
+          <details class="wf-details" ${isOpen ? "open" : ""}>
             <summary>
               <span>Inspect JSON (${showBlindLLMView ? "BLA Blinded" : "Unblinded"})</span>
               <span>Payload</span>
@@ -418,7 +438,7 @@ async function submitQuestion(optionalPrompt) {
   if (btn.disabled) return;
 
   btn.disabled = true;
-  spinner.style.display = "inline-block";
+  spinner.hidden = false;
   btnText.textContent = "Running";
 
   try {
@@ -430,7 +450,7 @@ async function submitQuestion(optionalPrompt) {
     const data = await res.json();
     if (!res.ok) {
       const area = document.getElementById("dynamicBriefingArea");
-      area.innerHTML = `<div class="briefing-card"><p style="color: var(--crit); margin: 0;">Request rejected (${escapeHtml(
+      area.innerHTML = `<div class="briefing-card"><p class="ink-primary">Request rejected (HTTP ${escapeHtml(
         res.status
       )}): ${escapeHtml(data.detail || "Execution error")}</p></div>`;
       return;
@@ -441,7 +461,7 @@ async function submitQuestion(optionalPrompt) {
     document.getElementById("briefingScroll").scrollTop = 0;
   } finally {
     btn.disabled = false;
-    spinner.style.display = "none";
+    spinner.hidden = true;
     btnText.textContent = "Run Query";
     await refreshStatus();
   }
@@ -476,7 +496,7 @@ async function triggerLiveDiscover() {
         <div class="cli-log-card">
           <div class="cli-log-head">
             <span>synapse build --discover (+ ${escapeHtml(data.added_tool)})</span>
-            <span style="color: var(--bla);">Rebuild Complete</span>
+            <span class="ink-accent">Rebuild Complete</span>
           </div>
           <pre class="cli-log-pre">$ ${escapeHtml(data.command)}\n\n${escapeHtml(data.stdout)}</pre>
         </div>
@@ -487,7 +507,7 @@ async function triggerLiveDiscover() {
         <div class="cli-log-card">
           <div class="cli-log-head">
             <span>synapse build --discover</span>
-            <span style="color: var(--crit);">HTTP ${escapeHtml(res.status)}</span>
+            <span class="ink-primary">HTTP ${escapeHtml(res.status)}</span>
           </div>
           <pre class="cli-log-pre">${escapeHtml(data.detail || "Rebuild rejected")}</pre>
         </div>
@@ -520,7 +540,7 @@ async function simulateAuthGuard() {
           <tr>
             <td><strong>${escapeHtml(s.attack)}</strong></td>
             <td><code class="mono-code">${escapeHtml(s.target)}</code></td>
-            <td class="num-col"><span class="status-pill-crit">HTTP ${escapeHtml(s.status_code)}</span></td>
+            <td class="num-col"><span class="status-pill-blocked">HTTP ${escapeHtml(s.status_code)}</span></td>
             <td>${escapeHtml(s.response)}</td>
           </tr>
         `
@@ -530,11 +550,11 @@ async function simulateAuthGuard() {
     const aux = document.getElementById("auxPanelArea");
     aux.innerHTML = `
       <div class="briefing-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <strong style="font-size:13px;">Live Intrusion &amp; False-Auth Audit (5 Vectors over TLS 1.3)</strong>
-          <span class="metric-chip ok">${escapeHtml(sims.length)}/${escapeHtml(sims.length)} Blocked</span>
+        <div class="card-flex-head">
+          <strong>Live Intrusion &amp; False-Auth Audit (5 Vectors over TLS 1.3)</strong>
+          <span class="metric-chip accent">${escapeHtml(sims.length)}/${escapeHtml(sims.length)} Blocked</span>
         </div>
-        <div class="table-scroll" style="margin:0;">
+        <div class="table-scroll compact">
           <table class="md-table">
             <thead>
               <tr>
@@ -572,15 +592,17 @@ async function resetBaseline() {
     if (res.ok) {
       lastAskResponse = null;
       lastAskedPrompt = "";
+      allTraceExpanded = false;
       document.getElementById("dynamicBriefingArea").innerHTML = "";
       document.getElementById("auxPanelArea").innerHTML = "";
       const emptyEl = document.getElementById("emptyBriefing");
-      if (emptyEl) emptyEl.style.display = "block";
+      if (emptyEl) emptyEl.hidden = false;
       document.getElementById("topLatencyBadge").innerHTML = "MCP <strong>-- ms</strong>";
       document.getElementById("traceHeaderMeta").textContent = "0 RPCs · -- ms";
-      document.getElementById("waterfallList").style.display = "none";
+      document.getElementById("btnExpandTrace").hidden = true;
+      document.getElementById("waterfallList").hidden = true;
       document.getElementById("waterfallList").innerHTML = "";
-      document.getElementById("traceEmptyState").style.display = "block";
+      document.getElementById("traceEmptyState").hidden = false;
       document.getElementById("vaultStrip").classList.remove("visible");
       document.querySelectorAll(".scenario-card").forEach((c) => c.classList.remove("active"));
     }
@@ -603,6 +625,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("rightInspector").classList.toggle("collapsed");
   });
 
+  document.getElementById("btnExpandTrace").addEventListener("click", () => {
+    allTraceExpanded = !allTraceExpanded;
+    document.getElementById("btnExpandTrace").textContent = allTraceExpanded ? "Collapse All" : "Expand All";
+    document.querySelectorAll("#waterfallList details.wf-details").forEach((el, idx) => {
+      el.open = allTraceExpanded || idx === 0;
+    });
+  });
+
   document.getElementById("btnSubmitQuery").addEventListener("click", () => submitQuestion());
 
   const input = document.getElementById("composerInput");
@@ -618,6 +648,12 @@ document.addEventListener("DOMContentLoaded", () => {
       ev.preventDefault();
       input.focus();
       input.select();
+      return;
+    }
+    if (ev.altKey && ["1", "2", "3", "4"].includes(ev.key)) {
+      ev.preventDefault();
+      const card = document.querySelector(`.scenario-card[data-scenario="${ev.key}"]`);
+      if (card) card.click();
     }
   });
 
